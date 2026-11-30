@@ -1,0 +1,26 @@
+<%@ Master Language="C#" %>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head runat="server">
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nexo Mentorias</title>
+    <link href="public/auth.css" rel="stylesheet" />
+    <asp:ContentPlaceHolder ID="head" runat="server" />
+</head>
+<body>
+    <form id="form1" runat="server">
+        <main class="auth-layout">
+            <section class="visual" aria-label="Nexo Mentorias">
+                <img src="public/loginImage.jpg" alt="" />
+                <a class="brand" href="Default.aspx">nexo<span>MENTORIAS</span></a>
+                <div class="visual-copy"><span>CONEXÕES QUE TRANSFORMAM</span><h2>Aprenda. Conecte.<br />Vá além.</h2><p>O conhecimento aproxima você do seu futuro.</p></div>
+            </section>
+            <section class="content">
+                <div class="form-container"><asp:ContentPlaceHolder ID="ContentPlaceHolder1" runat="server" /></div>
+                <footer>Nexo Mentorias &middot; Seu futuro em movimento.</footer>
+            </section>
+        </main>
+    </form>
+</body>
+</html>

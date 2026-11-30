@@ -1,0 +1,52 @@
+<%@ Master Language="C#" AutoEventWireup="true" CodeFile="Mentor.master.cs" Inherits="MentorMaster" %>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head runat="server">
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nexo Mentorias</title>
+    <link href="public/student.css" rel="stylesheet" />
+    <link href="public/mentor.css" rel="stylesheet" />
+    <script src="public/mentor.js" defer></script>
+</head>
+<body>
+    <a class="skip-link" href="#main">Pular para o conteúdo</a>
+    <form id="mentorForm" runat="server" novalidate="novalidate">
+        <aside class="sidebar" aria-label="Menu do mentor">
+            <a class="portal-brand" href="MyMentorships.aspx" aria-label="Nexo Mentorias - início">
+                <span class="brand-mark"><svg aria-hidden="true"><use href="public/icons.svg#graduation" /></svg></span>
+                <span class="brand-word">nexo<span class="brand-dot">.</span><small>PROGRAMA DE MENTORIAS</small></span>
+            </a>
+            <div class="portal-context">
+                <span class="sidebar-caption">PORTAL ACADÊMICO</span>
+                <p>Análise e Desenvolvimento<br />de Sistemas</p>
+                <span class="semester"><i></i> Semestre <asp:Literal ID="Semester" runat="server" Mode="Encode" /></span>
+            </div>
+            <nav class="student-nav" aria-label="Principal">
+                <span class="sidebar-caption">PRINCIPAL</span>
+                <a id="MentorshipsLink" runat="server" href="~/MyMentorships.aspx"><svg aria-hidden="true"><use href="public/icons.svg#grid" /></svg><span>Minhas mentorias</span><span class="nav-dot" aria-hidden="true"></span></a>
+                <a id="ParticipantsLink" runat="server" href="~/Participants.aspx"><svg aria-hidden="true"><use href="public/icons.svg#users" /></svg><span>Participantes</span><span class="nav-dot" aria-hidden="true"></span></a>
+            </nav>
+            <div class="sidebar-bottom">
+                <div class="sidebar-note"><svg aria-hidden="true"><use href="public/icons.svg#book" /></svg><strong>Aprender é compartilhar.</strong><p>Compartilhe experiências e ajude a desenvolver novas trajetórias.</p></div>
+                <div class="profile">
+                    <span class="avatar"><asp:Literal ID="Initials" runat="server" Mode="Encode" /></span>
+                    <div class="profile-text"><strong><asp:Literal ID="UserName" runat="server" Mode="Encode" /></strong><span>Mentor</span></div>
+                    <asp:LinkButton ID="LogoutButton" runat="server" CssClass="logout" OnClick="Logout_Click" CausesValidation="false" ToolTip="Sair da conta" aria-label="Sair da conta"><svg aria-hidden="true"><use href="public/icons.svg#logout" /></svg></asp:LinkButton>
+                </div>
+                <div class="sidebar-signature"><strong>nexo.</strong><span>Conexões que desenvolvem.</span></div>
+            </div>
+        </aside>
+        <main id="main" class="portal-main">
+            <asp:ContentPlaceHolder ID="PageHeader" runat="server" />
+            <section class="statistics" aria-label="Resumo das mentorias">
+                <article class="stat"><div><span>Suas mentorias</span><p><strong><asp:Literal ID="MentorshipCount" runat="server" Mode="Encode" /></strong><small>criadas por você</small></p></div><span class="stat-icon tone-0"><svg aria-hidden="true"><use href="public/icons.svg#book" /></svg></span></article>
+                <article class="stat"><div><span>Alunos participantes</span><p><strong><asp:Literal ID="ParticipantCount" runat="server" Mode="Encode" /></strong><small>nas suas mentorias</small></p></div><span class="stat-icon tone-1"><svg aria-hidden="true"><use href="public/icons.svg#users" /></svg></span></article>
+                <article class="stat"><div><span>Mentores do programa</span><p><strong><asp:Literal ID="MentorCount" runat="server" Mode="Encode" /></strong><small>com encontros futuros</small></p></div><span class="stat-icon tone-3"><svg aria-hidden="true"><use href="public/icons.svg#users" /></svg></span></article>
+            </section>
+            <asp:ContentPlaceHolder ID="MainContent" runat="server" />
+            <footer class="portal-footer"><span>© <asp:Literal ID="CurrentYear" runat="server" /> Nexo · Programa de Mentorias Acadêmicas</span><span>Análise e Desenvolvimento de Sistemas</span></footer>
+        </main>
+    </form>
+</body>
+</html>

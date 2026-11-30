@@ -1,0 +1,329 @@
+NEXO MENTORIAS - LOGIN E CADASTRO
+
+EXECUTAR NO UBUNTU COM DOCKER (AMBIENTE LOCAL EXPERIMENTAL)
+Este projeto é ASP.NET Web Forms/.NET Framework 4.7.2, não ASP.NET Core.
+Os containers oficiais de ASP.NET Framework usam Windows. Para testar no Linux,
+o Dockerfile usa Mono com FastCGI, atrás do Nginx. Essa compatibilidade precisa
+ser confirmada executando as telas; não equivale ao runtime Microsoft/IIS.
+
+Pré-requisitos:
+- Ubuntu em processador Intel/AMD x86-64; reserve memória para SQL Server e app
+  (SQL Server requer pelo menos 2 GB só para iniciar).
+- Docker Engine e plugin Docker Compose v2 instalados e daemon em execução.
+  Guia oficial: https://docs.docker.com/engine/install/ubuntu/
+- Confira docker version e docker compose version no terminal. Se o seu usuário
+  não tiver acesso ao daemon, execute os comandos Docker abaixo com sudo.
+
+Na raiz do projeto:
+  python3 docker/setup.py
+  docker compose up --build -d
+  docker compose ps -a
+
+Abra http://localhost:8080/ depois que o serviço web estiver healthy.
+Na primeira execução, o download/build e a inicialização do SQL podem demorar.
+
+O que essa configuração faz:
+- setup.py gera .env com senha aleatória forte e acesso restrito ao proprietário.
+  Não mostra a senha nem sobrescreve .env existente. Alternativamente, copie
+  .env.example para .env e substitua a senha antes de iniciar.
+- db executa SQL Server 2022 Developer e guarda os dados no volume sql-data.
+- db-init aguarda o banco responder, cria NexoMentorias se ausente, executa
+  App_Data/schema.sql e cadastra quatro áreas iniciais sem duplicá-las.
+  Não migra tabelas existentes e não cria contas nem mentorias fictícias.
+- app compila App_Code durante o build e hospeda o site com Mono/FastCGI.
+  O compilador Roslyn do Bin, específico do ambiente Windows, não é copiado.
+- A imagem adapta sua própria cópia do Web.config: remove o provedor CodeDom
+  Windows e os atributos targetFramework, usando as bibliotecas clássicas do
+  Mono; gera a conexão para db com autenticação SQL em vez de LocalDB/Windows.
+  Bindings <%#: ... %> são convertidos em HtmlEncode explícito para o parser
+  legado, preservando a codificação de texto. Os arquivos do repositório e a
+  configuração para Visual Studio permanecem intactos.
+- web usa Nginx e publica somente 127.0.0.1:8080. App e banco ficam na rede
+  interna do Compose. Para trocar a porta, edite NEXO_HTTP_PORT no .env.
+- Este ambiente local usa sa na aplicação e mostra erros ASP.NET completos
+  para diagnóstico. Não foi configurado como ambiente de produção.
+
+Criar contas e testar os perfis:
+1. Abra Cadastro.aspx e crie três contas com senhas próprias: aluno, mentor e
+   professor. O cadastro público cria todas como aluno inicialmente.
+2. Abra o console SQL no container:
+     docker compose exec db bash /init/console.sh
+3. Ajuste os e-mails abaixo para as contas que você criou e execute o SQL,
+   terminando cada comando com GO em uma linha separada:
+     UPDATE u SET tbl_user_types_id = t.id
+     FROM dbo.tbl_users u CROSS JOIN dbo.tbl_user_types t
+     WHERE u.email = N'mentor@exemplo.com' AND t.name = N'mentor';
+     GO
+     UPDATE u SET tbl_user_types_id = t.id
+     FROM dbo.tbl_users u CROSS JOIN dbo.tbl_user_types t
+     WHERE u.email = N'professor@exemplo.com' AND t.name = N'professor';
+     GO
+   Digite QUIT para sair. As senhas do site continuam sendo as do cadastro.
+4. Saia e faça login novamente após mudar o perfil. Mentor cria uma mentoria;
+   aluno se inscreve; mentor e professor consultam os participantes.
+   O professor também consulta Mentors.aspx e Students.aspx.
+
+Comandos úteis:
+  docker compose logs --tail=100 app web db-init db
+  docker compose up --build -d app web
+  docker compose down
+
+O segundo comando aplica alterações no código reconstruindo a imagem; não há
+montagem do código do host sobre o Web.config adaptado. down preserva o volume.
+Não use down -v para parar normalmente: a opção -v APAGA o banco local.
+Mudar a senha de .env não troca a senha de um SQL Server já inicializado; mantenha
+as credenciais existentes ou altere a senha no SQL antes de atualizar o arquivo.
+
+Diagnóstico:
+- db unhealthy: confira logs de db, memória disponível e política de senha.
+- db-init exited com erro: confira logs de db-init e compatibilidade do esquema.
+- Build falhou em mcs: há API/erro de compilação incompatível com Mono. O erro
+  precisa ser corrigido antes de tentar acessar as telas.
+- web unhealthy/HTTP 500: confira logs de app e web e o erro ASP.NET no navegador.
+  O healthcheck web valida a resposta HTTP do login; teste ainda cadastro/login
+  e as telas privadas para verificar o funcionamento completo.
+- A alternativa com runtime Microsoft é uma VM Windows com IIS/.NET Framework.
+  Migrar para ASP.NET Core permitiria Linux nativo, mas exige portar Web Forms.
+
+Verificação disponível neste ambiente:
+  python3 -B -m unittest discover -s tests -v
+Os testes cobrem geração de configuração, escape de senha, preservação do
+Web.config original, bindings e consultas. YAML e scripts shell foram verificados.
+Docker/Mono não estão instalados no host da tarefa; a imagem e os fluxos HTTP
+ainda não foram executados. O build também serve como primeira verificação do
+código C# contra as bibliotecas do Mono.
+
+Referências:
+https://www.mono-project.com/docs/web/aspnet/
+https://www.mono-project.com/docs/web/fastcgi/nginx/
+https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/docker/visual-studio-tools-for-docker
+https://learn.microsoft.com/en-us/sql/linux/quickstart-install-connect-docker?view=sql-server-ver16
+
+CONFIGURAR
+1. Abra a solução no Visual Studio e use IIS Express / .NET Framework 4.7.2.
+2. No Web.config, ajuste a conexão NexoDb para seu servidor e banco.
+   O valor atual é um exemplo: NexoMentorias em (LocalDB)\MSSQLLocalDB.
+   A aplicação não cria o banco automaticamente.
+3. Confira os tipos e tamanhos do banco real antes de executar App_Data/schema.sql.
+   O script é uma referência para um banco novo. Cria tabelas ausentes e insere
+   os tipos aluno, professor e mentor que ainda não existirem, preservando IDs.
+   Não migra tabelas existentes. O script antigo tbl_users.sql foi substituído.
+   Se ele já tiver sido executado, será necessário migrar essa tabela antes.
+4. O cadastro público atribui somente aluno. RegistrationUserTypeName no
+   Web.config está definido como aluno. O ID é consultado por nome, sem assumir
+   um número fixo. Nome ausente, duplicado ou ID não positivo bloqueia o cadastro.
+   Professor e mentor devem ser atribuídos por um responsável no banco.
+5. Cadastre nome, e-mail, senha e confirmação em Cadastro.aspx.
+   Faça login em Default.aspx. Alunos abrem ViewMentorships.aspx; mentores abrem
+   MyMentorships.aspx; professores abrem AllMentorships.aspx.
+   As páginas privadas exigem cookie e sessão.
+
+ESQUEMA INFORMADO
+- tbl_user_types: id, name.
+- tbl_users: id, name, email, password, tbl_user_types_id.
+- tbl_mentorship_types: id, name.
+- tbl_mentorships: id, date, title, description, remote, vacancy,
+  tbl_mentorship_types_id, tbl_users_id.
+- tbl_mentorship_has_users: tbl_mentorships_id, tbl_users_id.
+O script inclui as chaves estrangeiras. A tabela de associação usa chave
+primária composta para impedir inscrições duplicadas na mesma mentoria.
+Os tipos SQL e tamanhos são sugestões, pois só os nomes das colunas foram
+informados. Confira especialmente os IDs INT, name do usuário NVARCHAR(150),
+email NVARCHAR(254) com UNIQUE e password NVARCHAR(256).
+As páginas de mentoria do aluno estão descritas na seção PORTAL PRIVADO DO ALUNO.
+
+LOGIN E SESSÃO
+O login faz JOIN entre tbl_users e tbl_user_types e verifica o hash de password.
+Somente os perfis aluno, professor e mentor são aceitos. Nomes de perfil são
+normalizados para minúsculas e sem espaços nas extremidades.
+Session["userId"]: tbl_users.id
+Session["name"]: tbl_users.name
+Session["email"]: tbl_users.email
+Session["tbl_user_types_id"]: tbl_user_types.id
+Session["role"]: tbl_user_types.name normalizado
+Não há coluna role em tbl_users. A senha e o hash não ficam na sessão.
+A sessão expira após 20 minutos de inatividade; o cookie de autenticação
+expira em 20 minutos sem renovação automática. Sair encerra ambos.
+
+SENHAS
+password armazena PBKDF2-SHA256 com salt aleatório e 600.000 iterações,
+no formato PBKDF2-SHA256$iteracoes$saltBase64$hashBase64.
+Senhas antigas em texto puro ou outro formato não serão aceitas.
+Será preciso migrá-las ou recriar as contas quando o banco estiver disponível.
+E-mails são normalizados para minúsculas e sem espaços nas extremidades.
+As consultas usam parâmetros; e-mail duplicado depende da restrição UNIQUE.
+
+VERIFICAÇÃO COM IIS EXPRESS E SQL SERVER
+- Cadastro válido: grava nome, e-mail, hash e ID do tipo aluno.
+- Tipos ausentes: bloqueia o cadastro com mensagem de configuração.
+- Nome/e-mail inválido, senha curta ou confirmação diferente: não grava.
+- E-mail repetido, inclusive em maiúsculas: rejeita sem duplicar usuário.
+- Login correto nos três perfis: abre o portal correspondente ao perfil.
+- Senha incorreta, tipo não relacionado ou nome de tipo inválido: não autentica.
+- Acesso direto ao painel sem sessão ou após sair: volta para o login.
+- Banco indisponível: mostra mensagem sem expor detalhes da conexão.
+- Confira o layout em celular e computador.
+Sem banco não existe autenticação fictícia. O fluxo completo ainda precisa
+ser executado no Visual Studio: este ambiente não tem .NET Framework/IIS.
+
+PUBLICAÇÃO
+Use HTTPS e configure requireSSL="true" em httpCookies e forms no Web.config.
+O valor false atual permite o desenvolvimento local em HTTP pelo IIS Express.
+Desative compilation debug antes de publicar. Recuperação de senha,
+confirmação de e-mail e limitação de tentativas não foram implementadas.
+
+PORTAL PRIVADO DO ALUNO
+- ViewMentorships.aspx: lista encontros futuros, inclusive lotados, e permite
+  inscrição quando há vaga. Encontros já inscritos apontam para Minhas inscrições.
+- MySubscriptions.aspx: mostra somente as associações do usuário conectado,
+  incluindo histórico. É possível cancelar antes do início do encontro.
+- As duas páginas usam Student.master, com menu à esquerda, navegação ativa,
+  contagem de inscrições e perfil/sair na parte inferior, sem barra superior.
+- O login de aluno e a antiga Painel.aspx redirecionam para ViewMentorships.aspx.
+  Professor abre AllMentorships.aspx; mentor abre MyMentorships.aspx.
+  Ambos não acessam as páginas do aluno.
+- Busca por título, descrição, tipo ou mentor, sem diferenciar acentos/maiúsculas.
+  Filtros por área, modalidade e período. Os números de resumo não mudam com os
+  filtros. Minhas inscrições inclui a contagem total, inclusive encontros passados.
+- Sem dados: estado vazio. Sem conexão: mensagem de erro e opção de tentar
+  novamente, sem números fictícios ou autenticação de demonstração.
+
+REGRAS E DADOS DAS MENTORIAS
+vacancy é tratado como CAPACIDADE TOTAL. O total de linhas relacionadas em
+ tbl_mentorship_has_users é subtraído para calcular as vagas restantes.
+Inscrever/cancelar não modifica vacancy. Confirme essa interpretação no banco
+real antes de integrar com outro código que também altere a capacidade.
+A inscrição usa transação serializável e bloqueio da mentoria para conferir
+existência, horário, vagas e associação duplicada. O usuário vem da sessão,
+nunca de um campo do navegador. O cancelamento só exclui a associação do aluno
+conectado. Se outros sistemas gravarem inscrições, devem respeitar a mesma regra.
+Não há horário de término, URL de reunião ou endereço no esquema informado;
+portanto as páginas exibem somente data, horário inicial e modalidade.
+Datas usam o horário local do servidor: configure o Windows no fuso correto.
+O semestre exibido é calculado pelo ano e mês correntes, não por matrícula.
+A área da mentoria corresponde a tbl_mentorship_types.name. O mentor exibido é
+ tbl_users.name do responsável apontado por tbl_mentorships.tbl_users_id.
+O resumo de mentores conta os responsáveis distintos por encontros futuros.
+
+TESTE DO PORTAL NO VISUAL STUDIO (COM BANCO)
+1. Execute schema.sql em um banco de teste e cadastre uma conta de aluno.
+2. Cadastre outra conta e atribua a ela o tipo mentor ou professor no banco.
+3. Inclua tipos de mentoria e encontros futuros em tbl_mentorships, com remote
+   BIT (0 presencial/1 online), vacancy INT e chaves existentes. Inclua também
+   um encontro passado e uma mentoria com capacidade de 1 para testar limites.
+4. Entre como aluno: deve abrir ViewMentorships.aspx com nome no rodapé lateral.
+5. Busque por tema/mentor e combine filtros. Limpar filtros restaura a listagem.
+6. Inscreva-se: contagem, vaga e ação do cartão devem atualizar; em Minhas
+   inscrições deve aparecer somente a inscrição da conta conectada.
+7. Tente inscrição duplicada e a última vaga usando dois alunos/navegadores.
+   Apenas um aluno deve ocupar a última vaga; nenhuma duplicidade deve existir.
+8. Cancele uma inscrição futura: libera uma vaga e remove o cartão da lista.
+   Encontros iniciados não devem permitir inscrição ou cancelamento.
+9. Entre com outra conta: não pode ver/cancelar as inscrições do primeiro aluno.
+10. Tente as duas URLs deslogado: volta ao login. Como mentor, abre o portal do
+    mentor; como professor, abre AllMentorships.aspx. Sair exige novo login.
+11. Desligue o banco e carregue a página: erro com Tentar novamente; números
+    ficam indisponíveis. Reconecte e tente novamente para recuperar os dados.
+12. Confira o layout em computador e celular. Não há barra superior; no celular
+    o menu se reorganiza acima do conteúdo e mantém o perfil abaixo dos links.
+
+PORTAL PRIVADO DO MENTOR
+- MyMentorships.aspx: lista somente as mentorias do mentor conectado, incluindo
+  encontros passados. Nova mentoria abre diálogo com título (até 200 caracteres),
+  descrição (até 5.000), área, modalidade, data, início e capacidade total.
+- O cadastro valida os campos no servidor, exige data/hora futura e vagas
+  inteiras positivas. O responsável vem da sessão; a gravação também verifica
+  no banco o perfil mentor e a existência da área.
+- As áreas vêm de tbl_mentorship_types. Um banco novo precisa receber áreas pelo
+  responsável pelo programa. Sem áreas ou conexão, o cadastro fica indisponível
+  e oferece Tentar novamente. Não cria áreas nem mentorias de demonstração.
+- Após salvar, redireciona para a listagem para evitar novo cadastro ao atualizar.
+  A mentoria fica disponível no portal do aluno sem alterar o esquema atual.
+- Participants.aspx: lista as mentorias do mentor com contagem de inscritos.
+  O título e Ver participantes abrem diálogo com os dados e TODOS os inscritos.
+  A consulta filtra por ID da mentoria E ID do mentor na sessão.
+- Ambas têm busca, filtros por área/modalidade/data, estado vazio, recuperação
+  de erro, resumo, identificação da conta e saída. Resumos não mudam com filtros.
+  Alunos participantes conta pessoas distintas nas mentorias do responsável;
+  Mentores do programa conta responsáveis com encontros futuros.
+- Mentor.master reaproveita student.css e acrescenta mentor.css/mentor.js.
+  Diálogos nativos têm foco contido, Escape, fechamento por fundo/botão e rolagem.
+  O portal requer navegador com suporte ao elemento HTML dialog.
+- Painel.aspx também redireciona mentores ao portal. Alunos/professores não têm
+  acesso às duas páginas do mentor e abrem seus portais; visitantes vão ao login.
+- O banco não tem término, link/endereço ou semestre do aluno; esses dados dos
+  prints não são inventados. Inscrição confirmada significa associação existente,
+  sem controle de presença. Datas seguem o fuso do servidor.
+
+TESTE DO PORTAL DO MENTOR NO VISUAL STUDIO (COM BANCO)
+1. Cadastre duas contas e atribua o tipo mentor; mantenha outra conta como aluno.
+   Cadastre pelo menos uma área em tbl_mentorship_types.
+2. Entre como mentor: deve abrir MyMentorships.aspx com seus dados na lateral.
+3. Abra Nova mentoria; confira campos vazios, título/descrição longos, vagas zero,
+   negativas ou decimais e data/hora passada. Nenhum caso deve gravar.
+4. Cadastre encontro futuro válido. Confira a listagem, os totais, o responsável
+   e vacancy no banco. Atualizar a página após sucesso não deve repetir o INSERT.
+5. Entre como aluno e inscreva-se. Como mentor, abra Participantes e o encontro:
+   o aluno e o total devem aparecer. Cancelar como aluno remove a associação.
+6. Teste mentoria sem inscritos, vários inscritos e nomes/títulos com acentos.
+   Diálogos devem permitir rolar a lista completa e fechar com Escape e botão.
+7. Confira busca, filtros combinados, encontros passados e Limpar filtros.
+8. Entre como outro mentor: a mentoria/inscritos do primeiro não aparecem.
+   Consultar ID de outra conta não deve revelar participantes.
+9. Acesse as URLs sem sessão, como aluno e como professor: não acessa o portal.
+10. Interrompa a conexão: listagem mostra erro, cadastro mantém dados em falha
+    e diálogo de participantes não mostra informações parciais. Reconecte e tente
+    novamente. Confira também o caso de banco sem áreas.
+11. Confira computador/celular, navegação por Tab, retorno do foco e saída da conta.
+O teste integrado requer .NET Framework 4.7.2/IIS e SQL Server, indisponíveis
+neste ambiente Linux.
+
+PORTAL PRIVADO DO PROFESSOR
+- AllMentorships.aspx: todas as mentorias, de todos os responsáveis, incluindo
+  histórico e encontros lotados. Não há restrição de autoria. Busca e filtros
+  opcionais de área, modalidade e data seguem o print e começam sem seleção.
+  Participantes abre o diálogo com detalhes e todos os inscritos no encontro.
+- A listagem reaproveita MentorListing, que reconhece ProfessorPage no servidor.
+  Professor consulta os encontros; não tem cadastro, inscrição ou cancelamento.
+  As consultas de mentor mantêm o filtro de responsável nas próprias páginas.
+- Mentors.aspx: todos os usuários com tipo mentor, mesmo sem encontros. Mostra
+  nome, e-mail, áreas das mentorias cadastradas e total de encontros criados.
+  A área é derivada de tbl_mentorship_types; não é uma especialidade do perfil.
+- Students.aspx: todos os usuários com tipo aluno, mesmo sem inscrições. Mostra
+  nome, e-mail e quantidade de inscrições, incluindo encontros passados.
+  A coluna Semestre mostra Não informado: não há esse campo no esquema atual.
+- Nas duas listas, a busca por nome ignora maiúsculas e acentos. Ver perfil abre
+  um diálogo com os dados reais da conta. Perfil removido ou alterado desde a
+  exibição da lista é consultado novamente; não se reutilizam dados antigos.
+- Professor.master usa os mesmos estilos do portal e acrescenta professor.css.
+  O menu tem Todas as mentorias, Mentores e Mentorados, com navegação ativa.
+  Tabelas têm cabeçalhos semânticos e rolagem horizontal em telas pequenas.
+- Os resumos são globais e não variam com a busca: mentorias disponíveis conta
+  encontros futuros com vagas; alunos participantes conta pessoas distintas com
+  tipo aluno e ao menos uma inscrição; mentores conta todas as contas de mentor,
+  inclusive quem não tem encontros. O período lateral é o semestre do calendário.
+- ProfessorPage exige cookie autenticado, sessão coerente e perfil professor.
+  Login e Painel.aspx direcionam professores a AllMentorships.aspx. Acesso como
+  aluno ou mentor retorna ao respectivo portal; deslogado retorna ao login.
+- Estados vazios e falhas de conexão são tratados sem dados de demonstração.
+  Tentar novamente recarrega a consulta e os resumos.
+
+VERIFICAÇÃO DO PORTAL DO PROFESSOR
+- Automatizada neste ambiente: python3 -B -m unittest discover -s tests -v.
+  São nove testes das consultas de leitura com SQLite em memória: escopo global,
+  histórico, perfis sem participação, contagens, áreas e isolamento do mentor.
+  Apenas dbo. e prefixos Unicode N são adaptados; esse teste não executa C#
+  nem substitui SQL Server, validação visual ou autenticação em IIS.
+- No Visual Studio/IIS com SQL Server, entre com conta professor e confira:
+  1. As três páginas, menu ativo, saída e acesso direto às URLs.
+  2. Mentorias de dois mentores, futuras/passadas/lotadas, busca combinada com
+     filtros e diálogo dos participantes, incluindo encontro sem inscritos.
+  3. Listas com mentor sem encontros e aluno sem inscrição; cada pessoa aparece
+     uma vez, mesmo com várias áreas/inscrições. Contagens refletem o banco.
+  4. Busca por nome com acentos e maiúsculas, sem resultados e limpeza da busca.
+  5. Ver perfil nas duas listas, fechamento por botão/Escape e retorno do foco.
+     Ao mudar um perfil no banco, tentar abri-lo na lista antiga não expõe dados.
+  6. Desconexão/reconexão do banco, estado vazio e nomes/e-mails muito longos.
+  7. Como aluno/mentor/deslogado, tente as três URLs: nenhum acessa o conteúdo
+     do professor. Mentor continua vendo somente seus encontros e inscritos.
+  8. Computador/celular, navegação por teclado e rolagem das tabelas/diálogos.

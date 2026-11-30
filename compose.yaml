@@ -1,0 +1,70 @@
+name: nexo-dev
+
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${NEXO_SQL_PASSWORD:?Execute python3 docker/setup.py primeiro}
+      TZ: America/Sao_Paulo
+    volumes:
+      - sql-data:/var/opt/mssql
+      - ./docker/sql:/init:ro
+    healthcheck:
+      test: ["CMD", "bash", "/init/healthcheck.sh"]
+      interval: 10s
+      timeout: 10s
+      start_period: 30s
+      retries: 18
+
+  db-init:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SQLCMDPASSWORD: ${NEXO_SQL_PASSWORD:?Execute python3 docker/setup.py primeiro}
+    volumes:
+      - ./docker/sql:/init:ro
+      - ./App_Data/schema.sql:/schema.sql:ro
+    entrypoint: ["bash", "/init/init-db.sh"]
+    restart: "no"
+
+  app:
+    build: .
+    init: true
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      NEXO_SQL_HOST: db
+      NEXO_SQL_DATABASE: NexoMentorias
+      NEXO_SQL_USER: sa
+      NEXO_SQL_PASSWORD: ${NEXO_SQL_PASSWORD:?Execute python3 docker/setup.py primeiro}
+      TZ: America/Sao_Paulo
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import socket; socket.create_connection(('127.0.0.1', 9000), 3).close()"]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 12
+
+  web:
+    image: nginx:stable-alpine
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${NEXO_HTTP_PORT:-8080}:8080"
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/Default.aspx"]
+      interval: 15s
+      timeout: 15s
+      start_period: 30s
+      retries: 6
+
+volumes:
+  sql-data:
